@@ -50,7 +50,7 @@ def _no_duplicate_keys(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"duplicate key: {key}")
+            raise ValueError("duplicate key in object")
         result[key] = value
     return result
 

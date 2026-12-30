@@ -546,3 +546,16 @@ def test_stdout_write_failure_exits_3_with_one_error_line(command, unbuffered, t
     assert result.stderr.startswith("error:")
     assert result.stderr.endswith("\n")
     assert result.stderr.count("\n") == 1, f"expected one error line, got {result.stderr!r}"
+
+
+@pytest.mark.parametrize(("document", "code"), [("input", 2), ("state", 3)])
+def test_duplicate_key_diagnostic_does_not_echo_the_key(document, code, tmp_path):
+    input_path = tmp_path / "input.json"
+    state_path = tmp_path / "state.json"
+    write_json(input_path, [])
+    bad_path = input_path if document == "input" else state_path
+    bad_path.write_text('{"SECRET_KEY":1,"SECRET_KEY":2}', encoding="utf-8")
+    result = run_app("check", input_path, "--state", state_path, "--at", 0)
+    assert_cli_error(result, code)
+    assert "duplicate key" in result.stderr
+    assert "SECRET_KEY" not in result.stderr
