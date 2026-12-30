@@ -67,11 +67,23 @@ def strict_json_loads(data: bytes):
     )
 
 
+def write_stdout(text: str) -> None:
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except OSError:
+        # Close the stream so the interpreter does not flush it again at exit (status 120).
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        raise
+
+
 def emit_json(value) -> None:
-    sys.stdout.write(
+    write_stdout(
         json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
     )
-    sys.stdout.flush()
 
 
 # ---------------------------------------------------------------------------
@@ -406,6 +418,13 @@ class ArgumentParser(argparse.ArgumentParser):
     def error(self, message):  # noqa: D401 - argparse hook
         self.exit(2, f"error: {message}\n")
 
+    def _print_message(self, message, file=None):
+        # argparse ignores write errors, which would hide a failed --help or --version.
+        if message and file is sys.stdout and file is not None:
+            write_stdout(message)
+        else:
+            super()._print_message(message, file)
+
 
 def parse_at(value: str) -> int:
     if DECIMAL_RE.fullmatch(value) is None:
@@ -462,8 +481,8 @@ def _fail(message: str, code: int) -> int:
 
 def main(argv=None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
     try:
+        args = parser.parse_args(argv)
         args.func(args)
     except SystemExit:
         raise

@@ -517,3 +517,32 @@ def test_app_is_executable_with_shebang():
 
     assert APP.read_bytes().startswith(b"#!")
     assert os.access(APP, os.X_OK)
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="requires /dev/full")
+@pytest.mark.parametrize("unbuffered", ["", "1"], ids=["buffered", "unbuffered"])
+@pytest.mark.parametrize("command", ["check", "report", "--help", "--version", "check --help"])
+def test_stdout_write_failure_exits_3_with_one_error_line(command, unbuffered, tmp_path):
+    input_path = tmp_path / "input.json"
+    state_path = tmp_path / "state.json"
+    write_json(input_path, [])
+    if command == "check":
+        args = ["check", str(input_path), "--state", str(state_path), "--at", "0"]
+    elif command == "report":
+        write_json(state_path, {"runs": []})
+        args = ["report", "--state", str(state_path)]
+    else:
+        args = command.split()
+    with open("/dev/full", "w") as full:
+        result = subprocess.run(
+            [sys.executable, str(APP), *args],
+            stdout=full,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": unbuffered},
+            timeout=120,
+        )
+    assert result.returncode == 3, result.stderr
+    assert result.stderr.startswith("error:")
+    assert result.stderr.endswith("\n")
+    assert result.stderr.count("\n") == 1, f"expected one error line, got {result.stderr!r}"

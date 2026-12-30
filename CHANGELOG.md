@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- A failed write to stdout, including from `--help` and `--version`, now exits 3
+  with a single `error:` line (#4).
+
 ## [0.1.0] - 2026-11-13
 
 ### Added
