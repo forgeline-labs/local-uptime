@@ -9,6 +9,8 @@ All notable changes to this project are documented here.
 - A failed write to stdout, including from `--help` and `--version`, now exits 3
   with a single `error:` line (#4).
 - The duplicate JSON key diagnostic no longer echoes the key (#5).
+- The README Quickstart now bounds the server startup wait and removes its
+  generated files, so it can be run again (#7).
 
 ## [0.1.0] - 2026-11-13
 
