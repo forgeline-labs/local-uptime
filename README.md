@@ -32,12 +32,15 @@ Requires Python 3.12, curl and a POSIX shell. Run all steps from the repository
 root in the same shell, with port **8765 free** and no `uptime-example.json`.
 New checked-in fixtures are `fixtures/targets.json` and `fixtures/www/index.html`.
 The HTTP server is only a demo target: local-uptime itself is a one-round
-monitor. Startup waits for the target to answer; server logs go to
-`uptime-server.log`. Reusing `--at 0` fails with exit 2. The final step
-stops and reaps the target (the shell wait returns 143 after SIGTERM).
+monitor. Startup makes at most 50 attempts to reach the target and stops early,
+printing `uptime-server.log`, if the server process exits. If `hello` does not
+appear, skip to the last two commands. Reusing `--at 0` fails with exit 2. The
+final steps stop and reap the target (the shell wait returns 143 after SIGTERM)
+and remove both generated files, so the Quickstart can be run again.
 
 ```console
-$ python -m http.server 8765 --bind 127.0.0.1 --directory fixtures/www > uptime-server.log 2>&1 & server_pid=$!; until curl -fsS http://127.0.0.1:8765/ 2>/dev/null; do sleep 0.1; done
+$ python -m http.server 8765 --bind 127.0.0.1 --directory fixtures/www > uptime-server.log 2>&1 & server_pid=$!
+$ for i in $(seq 50); do sleep 0.1; kill -0 "$server_pid" 2>/dev/null || { cat uptime-server.log; break; }; curl -fsS --max-time 1 http://127.0.0.1:8765/ 2>/dev/null && break; done
 hello
 $ python app check fixtures/targets.json --state uptime-example.json --at 0
 {"at":0,"results":[{"id":"demo","status":200,"up":true}]}
@@ -48,6 +51,7 @@ error: --at must be strictly greater than the last run
 $ echo $?
 2
 $ kill "$server_pid"; wait "$server_pid" 2>/dev/null
+$ rm -f uptime-example.json uptime-server.log
 ```
 
 ## CLI

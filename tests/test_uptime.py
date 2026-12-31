@@ -517,3 +517,45 @@ def test_app_is_executable_with_shebang():
 
     assert APP.read_bytes().startswith(b"#!")
     assert os.access(APP, os.X_OK)
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="requires /dev/full")
+@pytest.mark.parametrize("unbuffered", ["", "1"], ids=["buffered", "unbuffered"])
+@pytest.mark.parametrize("command", ["check", "report", "--help", "--version", "check --help"])
+def test_stdout_write_failure_exits_3_with_one_error_line(command, unbuffered, tmp_path):
+    input_path = tmp_path / "input.json"
+    state_path = tmp_path / "state.json"
+    write_json(input_path, [])
+    if command == "check":
+        args = ["check", str(input_path), "--state", str(state_path), "--at", "0"]
+    elif command == "report":
+        write_json(state_path, {"runs": []})
+        args = ["report", "--state", str(state_path)]
+    else:
+        args = command.split()
+    with open("/dev/full", "w") as full:
+        result = subprocess.run(
+            [sys.executable, str(APP), *args],
+            stdout=full,
+            stderr=subprocess.PIPE,
+            text=True,
+            env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": unbuffered},
+            timeout=120,
+        )
+    assert result.returncode == 3, result.stderr
+    assert result.stderr.startswith("error:")
+    assert result.stderr.endswith("\n")
+    assert result.stderr.count("\n") == 1, f"expected one error line, got {result.stderr!r}"
+
+
+@pytest.mark.parametrize(("document", "code"), [("input", 2), ("state", 3)])
+def test_duplicate_key_diagnostic_does_not_echo_the_key(document, code, tmp_path):
+    input_path = tmp_path / "input.json"
+    state_path = tmp_path / "state.json"
+    write_json(input_path, [])
+    bad_path = input_path if document == "input" else state_path
+    bad_path.write_text('{"SECRET_KEY":1,"SECRET_KEY":2}', encoding="utf-8")
+    result = run_app("check", input_path, "--state", state_path, "--at", 0)
+    assert_cli_error(result, code)
+    assert "duplicate key" in result.stderr
+    assert "SECRET_KEY" not in result.stderr
